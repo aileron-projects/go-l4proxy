@@ -13,14 +13,14 @@ import (
 	"github.com/aileron-projects/go-l4proxy/internal"
 )
 
-// ErrNoTarget tells that there is no proxy target.
-var ErrNoTarget = errors.New("go-l4proxy/udp: proxy targe is not specified")
+// ErrNoTarget indicates that no proxy target is specified.
+var ErrNoTarget = errors.New("go-l4proxy/udp: proxy target is not specified")
 
 // NewProxy returns a new instance of [Proxy].
-// Returned proxy proxies request to the targets.
-// If no targets specified, NewProxy panics [ErrNoTarge].
-// Targets must be a valid UDP or Unix address.
-// Proxy target is selected by round-robin algorithm without any health checks.
+// The returned proxy forwards packets to the targets.
+// If no targets are specified, NewProxy panics with [ErrNoTarget].
+// Each target must be a valid UDP or Unix address.
+// A target is selected in round-robin order without any health checks.
 // Some examples of valid target addresses are listed below.
 //
 // Examples:
@@ -43,24 +43,25 @@ func NewProxy(targets ...string) *Proxy {
 	}
 }
 
-// Proxy is the UDP proxy.
+// Proxy is a UDP proxy.
 type Proxy struct {
-	// Dial returns a new upstream connection dc for the
+	// Dial returns a new upstream connection uc for the
 	// new downstream connection dc.
-	// Upstream connection dc must not be modified in Dial.
+	// The downstream connection dc must not be modified in Dial.
 	// Dial must not be nil, otherwise ServeUDP will panic.
 	// If the returned err is nil, uc must not be nil and
 	// if the returned err is non-nil, uc must be nil.
 	Dial func(ctx context.Context, dc Conn) (uc net.Conn, err error)
-	// ErrorHandler optionally handles non-nil error.
-	// The first argument err is always non-nil.
-	// Downstream connection and upstream connection are
-	// passed as dc and uc each.
+	// ErrorHandler optionally handles errors.
+	// The provided err is always non-nil.
+	// The downstream and upstream connections are
+	// provided as dc and uc, respectively.
+	// uc can be nil when Dial returned an error.
 	ErrorHandler func(dc Conn, uc net.Conn, err error)
-	// IdleTimeout sets the idle timeout of the connection.
-	// Duration after last read or write of upstream connection
-	// and downstream connection is used for checking the timeout.
-	// If zero or negative, default is 10 seconds.
+	// IdleTimeout is the idle timeout of the connection.
+	// The connection is closed when no data has been received from
+	// either the downstream or the upstream connection for this duration.
+	// If zero or negative, the default of 10 seconds is used.
 	IdleTimeout time.Duration
 }
 
@@ -73,6 +74,9 @@ func (p *Proxy) handleError(dc Conn, uc net.Conn, err error) {
 	}
 }
 
+// ServeUDP implements [Handler].
+// It dials an upstream connection with p.Dial and forwards packets
+// in both directions until an error occurs or the idle timeout expires.
 func (p *Proxy) ServeUDP(ctx context.Context, conn Conn) {
 	timeout := p.IdleTimeout
 	if timeout <= 0 {
@@ -84,7 +88,7 @@ func (p *Proxy) ServeUDP(ctx context.Context, conn Conn) {
 		p.handleError(conn, upConn, err)
 		return
 	}
-	defer upConn.Close() // Ensure close upstream connection.
+	defer upConn.Close() // Ensure the upstream connection is closed.
 
 	var lastActive atomic.Pointer[time.Time]
 	now := time.Now()
@@ -130,9 +134,9 @@ func copyBuf(dst io.Writer, src io.Reader, errChan chan<- error, active *atomic.
 	}
 }
 
-// roundRobinDialer dials to the address in addrs
-// with round-robin algorithm.
-// It does not do any health checks.
+// roundRobinDialer dials the addresses in addrs
+// in round-robin order.
+// It does not perform any health checks.
 type roundRobinDialer struct {
 	mu    sync.Mutex
 	index int

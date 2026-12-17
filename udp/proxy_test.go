@@ -61,7 +61,7 @@ func TestRoundRobinDialer(t *testing.T) {
 		conn.Close()
 	})
 	t.Run("dial unix", func(t *testing.T) {
-		// In this case, make dial fail because the windows does not support unixgram.
+		// Dial fails because no socket exists at the path.
 		s := filepath.Join(os.TempDir(), "test.sock")
 		rrd := &roundRobinDialer{addrs: []string{"unixgram://" + s}}
 		_, err := rrd.dial(context.Background(), nil)
@@ -163,7 +163,7 @@ func TestProxy(t *testing.T) {
 		}
 		p.ServeUDP(context.Background(), dConn)
 		for dWriter.Len() == 0 || uWriter.Len() == 0 {
-			time.Sleep(100 * time.Millisecond) // Wait both written.
+			time.Sleep(100 * time.Millisecond) // Wait until both are written.
 		}
 		tester.AssertEqual(t, "upstream data", dWriter.String())
 		tester.AssertEqual(t, "downstream data", uWriter.String())
@@ -202,7 +202,7 @@ func TestProxy(t *testing.T) {
 		}
 		p.ServeUDP(context.Background(), dConn)
 		for dWriter.Len() == 0 || uWriter.Len() == 0 {
-			time.Sleep(100 * time.Millisecond) // Wait both written.
+			time.Sleep(100 * time.Millisecond) // Wait until both are written.
 		}
 		tester.AssertEqual(t, "upstream", dWriter.String())
 		tester.AssertEqual(t, "downstream", uWriter.String())
@@ -230,7 +230,7 @@ func TestProxy(t *testing.T) {
 		}
 		p.ServeUDP(context.Background(), dConn)
 		for len(dWriter.Bytes()) == 0 || len(uWriter.Bytes()) == 0 {
-			time.Sleep(100 * time.Millisecond) // Wait both written.
+			time.Sleep(100 * time.Millisecond) // Wait until both are written.
 		}
 		tester.AssertEqual(t, "upstream", dWriter.String())
 		tester.AssertEqual(t, "downstream", uWriter.String())

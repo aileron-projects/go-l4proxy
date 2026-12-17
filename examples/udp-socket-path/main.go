@@ -13,7 +13,7 @@ import (
 
 func main() {
 	svr := &udp.Server{
-		Addr:    "unixgram://@example",
+		Addr:    "unixgram:///var/run/example.sock",
 		Handler: udp.HandlerFunc(handleConn),
 	}
 	log.Println("starting udp server at " + svr.Addr)

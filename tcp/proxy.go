@@ -10,14 +10,14 @@ import (
 	"github.com/aileron-projects/go-l4proxy/internal"
 )
 
-// ErrNoTarget tells that there is no proxy target.
-var ErrNoTarget = errors.New("go-l4proxy/tcp: proxy targe is not specified")
+// ErrNoTarget indicates that no proxy target is specified.
+var ErrNoTarget = errors.New("go-l4proxy/tcp: proxy target is not specified")
 
 // NewProxy returns a new instance of [Proxy].
-// Returned proxy proxies requests to the targets.
-// If no targets specified, NewProxy panics [ErrNoTarge].
-// Targets must be a valid TCP or Unix address.
-// Proxy target is selected by round-robin algorithm without any health checks.
+// The returned proxy forwards connections to the targets.
+// If no targets are specified, NewProxy panics with [ErrNoTarget].
+// Each target must be a valid TCP or Unix address.
+// A target is selected in round-robin order without any health checks.
 // Some examples of valid target addresses are listed below.
 //
 // Examples:
@@ -48,10 +48,10 @@ type Proxy struct {
 	// If the returned err is nil, uc must not be nil and
 	// if the returned err is non-nil, uc must be nil.
 	Dial func(ctx context.Context, dc net.Conn) (uc net.Conn, err error)
-	// ErrorHandler optionally handles non-nil error.
-	// Provided err is always non-nil.
-	// Downstream connection and upstream connection are
-	// provided as dc and uc each.
+	// ErrorHandler optionally handles errors.
+	// The provided err is always non-nil.
+	// The downstream and upstream connections are
+	// provided as dc and uc, respectively.
 	// uc can be nil when Dial returned an error.
 	ErrorHandler func(dc, uc net.Conn, err error)
 }
@@ -65,13 +65,16 @@ func (p *Proxy) handleError(dc, uc net.Conn, err error) {
 	}
 }
 
+// ServeTCP implements [Handler].
+// It dials an upstream connection with p.Dial and copies data
+// in both directions until both directions have finished.
 func (p *Proxy) ServeTCP(ctx context.Context, conn net.Conn) {
 	upConn, err := p.Dial(ctx, conn)
 	if err != nil {
 		p.handleError(conn, upConn, err)
 		return
 	}
-	defer upConn.Close() // Ensure close upstream connection.
+	defer upConn.Close() // Ensure the upstream connection is closed.
 
 	errChan := make(chan error)
 	go copyBuf(conn, upConn, errChan) // downstream --> proxy --> upstream
@@ -90,7 +93,7 @@ func (p *Proxy) ServeTCP(ctx context.Context, conn net.Conn) {
 // pool is the buffer pool.
 var pool = sync.Pool{
 	New: func() any {
-		buf := make([]byte, 1<<14) // 16kiB
+		buf := make([]byte, 1<<14) // 16 KiB
 		return &buf
 	},
 }
@@ -102,8 +105,8 @@ func copyBuf(dst io.Writer, src io.Reader, errChan chan<- error) {
 	errChan <- err
 }
 
-// roundRobinDialer dials to the address
-// in addrs with round-robin algorithm.
+// roundRobinDialer dials the addresses
+// in addrs in round-robin order.
 type roundRobinDialer struct {
 	mu    sync.Mutex
 	index int

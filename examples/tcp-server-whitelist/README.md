@@ -1,12 +1,12 @@
-# TCP server with ip whitelist
+# TCP server with IP whitelist
 
 ## Overview
 
-This example shows how to use TCP server with ip whitelist.
+This example shows how to run a TCP server with an IP whitelist.
 
 ## Run the proxy
 
-Run the proxy with the command.
+Run the proxy with the following command.
 
 ```sh
 go run ./main.go
@@ -16,7 +16,7 @@ go run ./main.go
 
 ### Run upstream HTTP server
 
-[forio](https://github.com/fortio/fortio) is used as a upstream HTTP server here.
+[fortio](https://github.com/fortio/fortio) is used as an upstream HTTP server here.
 
 Upstream server:
 
@@ -32,7 +32,7 @@ Requests from `127.0.0.1` will be rejected.
 curl --interface 127.0.0.1 localhost:8000/debug
 ```
 
-Requests from `127.0.0.2`, `127.0.0.3` will be allowed.
+Requests from `127.0.0.2` and `127.0.0.3` will be allowed.
 
 ```sh
 curl --interface 127.0.0.2 localhost:8000/debug

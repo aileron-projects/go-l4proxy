@@ -1,12 +1,12 @@
-# TCP simple proxy example
+# Simple TCP proxy example
 
 ## Overview
 
-This example shows how to simply proxy tcp.
+This example shows how to run a simple TCP proxy.
 
 ## Run the proxy
 
-Run the proxy with the command.
+Run the proxy with the following command.
 
 ```sh
 go run ./main.go

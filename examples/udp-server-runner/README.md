@@ -2,7 +2,7 @@
 
 ## Overview
 
-This example shows how to use server runner for graceful shutdown.
+This example shows how to use `l4proxy.ServerRunner` for graceful shutdown.
 
 ## Run the example
 

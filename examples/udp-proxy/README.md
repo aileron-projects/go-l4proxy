@@ -1,12 +1,12 @@
-# UDP simple proxy example
+# Simple UDP proxy example
 
 ## Overview
 
-This example shows how to simply proxy udp.
+This example shows how to run a simple UDP proxy.
 
 ## Run the proxy
 
-Run the proxy with the command.
+Run the proxy with the following command.
 
 ```sh
 go run ./main.go

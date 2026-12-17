@@ -5,20 +5,21 @@ import (
 	"sync"
 )
 
+// ComparableCloser is a comparable type that has a Close method.
 type ComparableCloser interface {
 	comparable
 	Close() error
 }
 
 // CloserStore stores [ComparableCloser].
-// All implemented methods are safe for concurrent call.
+// All methods are safe for concurrent use.
 type CloserStore[T ComparableCloser] struct {
 	mu      sync.Mutex
 	closers map[T]struct{}
 }
 
-// CloseAll call Close() method of all stored closers
-// and delete from the store after closed.
+// CloseAll calls the Close method of all stored closers
+// and removes them from the store.
 func (m *CloserStore[T]) CloseAll() error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -32,9 +33,8 @@ func (m *CloserStore[T]) CloseAll() error {
 	return errors.Join(errs...)
 }
 
-// Store stores the given closer to the store.
-// It replaces the existing closer if the same
-// closer is already exist.
+// Store adds the given closer to the store.
+// If the same closer already exists, it is replaced.
 func (m *CloserStore[T]) Store(closer T) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

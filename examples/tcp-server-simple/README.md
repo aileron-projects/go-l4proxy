@@ -1,12 +1,12 @@
-# TCP simple server example
+# Simple TCP server example
 
 ## Overview
 
-This example shows how to simply run a TCP server.
+This example shows how to run a simple TCP server.
 
 ## Run the server
 
-Run the TCP server with the command.
+Run the TCP server with the following command.
 
 ```sh
 go run ./main.go
@@ -16,7 +16,7 @@ go run ./main.go
 
 ### Use `nc`
 
-Send tcp messages to the server.
+Send TCP messages to the server.
 
 ```sh
 echo -n 'hello' | nc 127.0.0.1 8000
@@ -30,7 +30,7 @@ nc 127.0.0.1 8000
 
 ### Use `socat`
 
-Send tcp messages to the server.
+Send TCP messages to the server.
 
 ```sh
 echo -n 'hello' | socat - TCP:127.0.0.1:8000

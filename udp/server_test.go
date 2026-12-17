@@ -280,7 +280,7 @@ func TestServer_Shutdown(t *testing.T) {
 		err := s.Serve(pc)
 		<-shutdown
 		tester.AssertEqual(t, 0, s.packetConns.Length())
-		tester.AssertEqual(t, 1, s.conns.Length()) // Conn is yet alive.
+		tester.AssertEqual(t, 1, s.conns.Length()) // Conn is still alive.
 		tester.AssertEqual(t, ErrServerClosed, err)
 		testDone <- struct{}{}
 	})
@@ -311,7 +311,7 @@ func TestNewPacketConn(t *testing.T) {
 	})
 	t.Run("listen unixgram", func(t *testing.T) {
 		s := t.TempDir() + "/not-exist/test.sock"
-		_, err := newPacketConn("unixgram://" + s) // Make error because windows not support it.
+		_, err := newPacketConn("unixgram://" + s) // Fails because the parent directory does not exist.
 		_, ok := err.(*net.OpError)
 		t.Logf("%#v\n", err)
 		tester.AssertEqual(t, true, ok)

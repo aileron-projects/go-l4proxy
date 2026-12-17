@@ -1,12 +1,12 @@
-# TCP server using path socket
+# TCP server on a Unix path socket
 
 ## Overview
 
-This example shows how to use TCP server that listens on a path socket.
+This example shows how to run a TCP server that listens on a Unix path socket.
 
 ## Run the proxy
 
-Run the proxy with the command.
+Run the proxy with the following command.
 
 ```sh
 go run ./main.go
@@ -16,7 +16,7 @@ go run ./main.go
 
 ### Run upstream HTTP server
 
-[forio](https://github.com/fortio/fortio) is used as a upstream HTTP server here.
+[fortio](https://github.com/fortio/fortio) is used as an upstream HTTP server here.
 
 Upstream server:
 
@@ -26,7 +26,7 @@ fortio server -http-port 9000
 
 ### Send requests
 
-Requests to the path socket using curl.
+Send requests to the path socket using curl.
 
 ```sh
 curl --unix-socket '/var/run/example.sock' http://localhost:8000/debug

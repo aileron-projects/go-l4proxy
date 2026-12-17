@@ -18,17 +18,17 @@ const (
 )
 
 // ParseNetAddr parses network and address from addr.
-// Given addr should be in "<ADDRESS>" or "<NETWORK>://<ADDRESS>" format.
-// Returned network will be empty when the network is unknown of not found.
-// For unix domain sockets, use "unix:///var/run/example.sock" for path name socket
-// and use "unix://@example" for abstract socket.
-// Note that the address format of unix sockets depends on applications.
-// For examples, curl has following interface for unix sockets.
+// The given addr should be in the "<ADDRESS>" or "<NETWORK>://<ADDRESS>" format.
+// The returned network is empty when the network is unknown or not specified.
+// For Unix domain sockets, use "unix:///var/run/example.sock" for a pathname socket
+// and "unix://@example" for an abstract socket.
+// Note that the address format of Unix sockets differs between applications.
+// For example, curl has the following options for Unix sockets.
 //
 //	curl --unix-socket "/var/run/example.sock" http://foo.bar.com
 //	curl --abstract-unix-socket "example" http://foo.bar.com
 //
-// Following networks are supported and compatible with [net.Dial] and [net.Listen].
+// The following networks are supported and are compatible with [net.Dial] and [net.Listen].
 //
 //   - <ADDRESS>
 //   - ip://<ADDRESS>

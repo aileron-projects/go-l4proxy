@@ -368,7 +368,7 @@ func TestServer_Shutdown(t *testing.T) {
 		err := s.Serve(ln)
 		<-shutdown
 		tester.AssertEqual(t, 0, s.listeners.Length())
-		tester.AssertEqual(t, 1, s.conns.Length()) // Conn is yet alive.
+		tester.AssertEqual(t, 1, s.conns.Length()) // Conn is still alive.
 		tester.AssertEqual(t, ErrServerClosed, err)
 	})
 }
@@ -404,7 +404,7 @@ func TestNewListener(t *testing.T) {
 		tester.AssertEqual(t, nil, err)
 		cn.Close()
 		ln.Close()          // Socket file should be removed.
-		_, err = os.Stat(s) // Check socket file removed
+		_, err = os.Stat(s) // Check that the socket file is removed.
 		tester.AssertEqual(t, true, os.IsNotExist(err))
 	})
 	t.Run("fallback to tcp", func(t *testing.T) {

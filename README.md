@@ -12,7 +12,7 @@
 
 # go-l4proxy
 
-**Layer4, TCP and UDP, proxy servers and library for Go.**
+**Layer 4 (TCP and UDP) proxy servers and library for Go.**
 
 ## Features
 
@@ -135,7 +135,7 @@ See [GoDoc](https://pkg.go.dev/github.com/aileron-projects/go-l4proxy) for the f
 | [tcp-server-runner](./examples/tcp-server-runner)                | TCP server with graceful shutdown   |
 | [tcp-server-tls](./examples/tcp-server-tls)                      | TCP server with TLS termination     |
 | [tcp-server-whitelist](./examples/tcp-server-whitelist)          | TCP server with IP whitelist        |
-| [tcp-limit-concurrency](./examples/tcp-limit-concurrency)        | TCP server with max connections     |
+| [tcp-limit-concurrency](./examples/tcp-limit-concurrency)        | TCP server with a connection limit  |
 | [tcp-socket-abstract](./examples/tcp-socket-abstract)            | TCP server on a Unix abstract socket |
 | [tcp-socket-path](./examples/tcp-socket-path)                    | TCP server on a Unix path socket    |
 | [udp-proxy](./examples/udp-proxy)                                | UDP proxy                           |

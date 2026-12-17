@@ -1,4 +1,4 @@
-# TCP server example with limit listener
+# TCP server with a connection limit
 
 ## Overview
 
@@ -6,7 +6,7 @@ This example shows how to limit the number of concurrent TCP connections.
 
 ## Run the proxy
 
-Run the proxy with the command.
+Run the proxy with the following command.
 
 ```sh
 go run ./main.go
@@ -16,7 +16,7 @@ go run ./main.go
 
 ### Run upstream HTTP server
 
-[forio](https://github.com/fortio/fortio) is used as a upstream HTTP server here.
+[fortio](https://github.com/fortio/fortio) is used as an upstream HTTP server here.
 
 Upstream server:
 
@@ -26,26 +26,26 @@ fortio server -http-port 9000
 
 ### Send requests
 
-Send requests concurrently from fortio client to the proxy server.
+Send concurrent requests from the fortio client to the proxy server.
 
 ```sh
 fortio load -t 60s -qps 100 -c 15 http://localhost:8000?delay=3s
 ```
 
-- `-t` duration
-- `-qps rate`
-- `-c connections`
+- `-t`: test duration
+- `-qps`: queries per second
+- `-c`: number of concurrent connections
 
-### Check concurrenrcy
+### Check concurrency
 
-Use `lsof` to check concurrency on linux.
+Use `lsof` to check the number of concurrent connections on Linux.
 
 ```sh
 lsof -i:8000
 ```
 
-Note that the linux command "netstat" or "ss" like below do not show the correct number of connections.
+Note that Linux commands such as `netstat` and `ss`, as shown below, do not report the correct number of connections.
 See also <https://github.com/golang/go/issues/36212#issuecomment-567838193>.
 
-- netstat -uant | grep ESTABLISHED | grep 8080 | wc
-- ss -o state established "( dport = :8080 )" -np | wc
+- `netstat -uant | grep ESTABLISHED | grep 8000 | wc`
+- `ss -o state established "( dport = :8000 )" -np | wc`

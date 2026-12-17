@@ -15,30 +15,31 @@ import (
 	"github.com/aileron-projects/go-l4proxy/internal"
 )
 
-const mtu = 65535 // UDP maximum transmission unit
+const mtu = 65535 // Maximum size of a UDP datagram.
 
 var (
-	// ErrServerClosed is a sentinel error that is returned by the
-	// [Server.ListenAndServe] and [Server.Serve] when one of the
-	// [Server.Close] or [Server.Shutdown] was called.
+	// ErrServerClosed is a sentinel error returned by
+	// [Server.ListenAndServe] and [Server.Serve] after
+	// [Server.Close] or [Server.Shutdown] has been called.
 	ErrServerClosed = errors.New("go-l4proxy/udp: Server closed")
 	// ErrAbortHandler is a sentinel panic value to abort a handler.
 	// While any panic from ServeUDP aborts the response to the client,
-	// panicking with ErrAbortHandler also suppresses logging the error and stacktraces.
+	// panicking with ErrAbortHandler also suppresses logging of the error and stack trace.
 	ErrAbortHandler = errors.New("go-l4proxy/udp: abort Handler")
-	// ErrSkipHandler is a sentinel error to skip serving clients' connection.
-	// If ErrSkipHandler is returned from the net.Listener, received packet is
-	// immediately discarded and not provided to ServeUDP.
+	// ErrSkipHandler is a sentinel error to skip serving a client packet.
+	// If the ReadFrom method of the [net.PacketConn] returns ErrSkipHandler,
+	// the received packet is immediately discarded and not passed to ServeUDP.
 	ErrSkipHandler = errors.New("go-l4proxy/udp: skip Handler")
 )
 
 // A Handler responds to a UDP request.
 //
-// ServeUDP is invoked in a new goroutine for each new incoming connections.
-// A connection is created for each client's address:port pair.
-// ServeUDP does not need to close the connection because the [Server] ensures to.
+// ServeUDP is invoked in a new goroutine for each new incoming connection.
+// A virtual connection is created for each client address (address:port pair).
+// ServeUDP does not need to close the connection because the [Server]
+// closes it after ServeUDP returns.
 // If ServeUDP panics, the server (the caller of ServeUDP) assumes that
-// the effect of the panic was isolated to the active connections.
+// the effect of the panic was isolated to the active connection.
 // It recovers the panic, logs a stack trace to the server error log,
 // and closes the network connection. Panicking [ErrAbortHandler] suppresses
 // logging the error and stack traces.
@@ -46,9 +47,11 @@ type Handler interface {
 	ServeUDP(ctx context.Context, conn Conn)
 }
 
-// HandlerFunc implements [Handler] interface to the function.
+// The HandlerFunc type is an adapter to allow the use of
+// ordinary functions as UDP handlers.
 type HandlerFunc func(ctx context.Context, conn Conn)
 
+// ServeUDP calls f(ctx, conn).
 func (f HandlerFunc) ServeUDP(ctx context.Context, conn Conn) {
 	f(ctx, conn)
 }
@@ -56,10 +59,10 @@ func (f HandlerFunc) ServeUDP(ctx context.Context, conn Conn) {
 // Server is a UDP server.
 type Server struct {
 	// Addr is the address to listen to.
-	// Network prefix "udp", "udp4", "udp6" and "unixgram"
-	// can be specified with the form of "<PREFIX>://<ADDRESS>".
-	// For example "udp4://localhost:8080".
-	// "udp" is assumed when no network prefix found.
+	// A network prefix "udp", "udp4", "udp6" or "unixgram"
+	// can be specified in the form "<PREFIX>://<ADDRESS>".
+	// For example, "udp4://localhost:8080".
+	// "udp" is assumed when no network prefix is given.
 	// Addr is used by [Server.ListenAndServe].
 	Addr string
 
@@ -68,29 +71,35 @@ type Server struct {
 	Handler Handler
 
 	// BaseContext optionally specifies a function that returns
-	// the base context for incoming requests on this server.
-	// The provided Listener is the specific Listener that's
-	// about to start accepting requests.
+	// the base context for incoming connections on this server.
+	// The provided PacketConn is the specific PacketConn that's
+	// about to start receiving packets.
 	// If BaseContext is nil, the default is context.Background().
 	// If non-nil, it must return a non-nil context.
 	BaseContext func(net.PacketConn) context.Context
 
-	// PanicHandler optionally handles panic.
-	// Recovered value, which always non-nil, and remote and local addresses
-	// are provided. The sentinel error [ErrAbortHandler] is also given to
-	// the PanicHandler. It bypasses default logging of stacktraces.
+	// PanicHandler optionally handles panics in the Handler.
+	// The recovered value, which is always non-nil, and the local and
+	// remote addresses are provided. If PanicHandler is set, the default
+	// logging of stack traces is skipped. Note that the sentinel error
+	// [ErrAbortHandler] is also passed to the PanicHandler.
 	PanicHandler func(recovered any, local, remote net.Addr)
 
 	shutdown    atomic.Bool
 	packetConns internal.CloserStore[*ocPacketConn]
 	conns       internal.CloserStore[*ocConn]
 
-	// serveNotify notifies the inner listener is working
-	// and the Server.Serve is called.
+	// serveNotify notifies that the inner PacketConn is working
+	// and Server.Serve has been called.
 	// serveNotify is used for testing.
 	serveNotify chan struct{}
 }
 
+// ListenAndServe listens on the UDP network address s.Addr and then calls
+// [Server.Serve] with handler to handle incoming packets.
+//
+// ListenAndServe always returns a non-nil error.
+// After [Server.Shutdown] or [Server.Close], the returned error is [ErrServerClosed].
 func (s *Server) ListenAndServe() error {
 	if s.shutdown.Load() {
 		return ErrServerClosed
@@ -195,7 +204,7 @@ func (s *Server) serve(ctx context.Context, laddr, raddr net.Addr, conn *conn) {
 	s.Handler.ServeUDP(ctx, occ)
 }
 
-// Close immediately closes all active [net.PacketConn] and any connections.
+// Close immediately closes all active [net.PacketConn]s and connections.
 // For a graceful shutdown, use [Server.Shutdown].
 //
 // When Close is called, [Server.Serve] and [Server.ListenAndServe] immediately
@@ -212,11 +221,10 @@ func (s *Server) Close() error {
 
 // Shutdown gracefully shuts down the server without interrupting any active connections.
 // Shutdown works by first closing all open [net.PacketConn]s,
-// and then waiting for connections to be closed and then shut down.
+// and then waiting for all connections to be closed.
 // If the provided context expires before the shutdown is complete, Shutdown returns
-// the context's error, otherwise it returns all errors returned from closing the
-// Server's underlying PacketConn(s). Non-nil errors occurred while shutting down
-// are returned after joined with [errors.Join].
+// the context's error. Otherwise, it returns the errors returned from closing the
+// Server's underlying PacketConn(s), joined with [errors.Join].
 //
 // When Shutdown is called, [Server.Serve] and [Server.ListenAndServe]
 // immediately return [ErrServerClosed].
@@ -260,8 +268,9 @@ func newPacketConn(addr string) (pc net.PacketConn, err error) {
 	}
 }
 
-// ocPacketConn is once close PacketConn that wraps a [net.PacketConn],
+// ocPacketConn is a once-close PacketConn that wraps a [net.PacketConn],
 // protecting it from multiple Close calls.
+// It also removes the socket file of a Unix pathname socket on Close.
 type ocPacketConn struct {
 	net.PacketConn
 	once     sync.Once
@@ -273,7 +282,7 @@ func (oc *ocPacketConn) Close() error {
 		oc.closeErr = oc.PacketConn.Close()
 		addr := oc.LocalAddr()
 		if _, ok := addr.(*net.UnixAddr); !ok {
-			return // Non unix socket.
+			return // Not a Unix socket.
 		}
 		address := addr.String()
 		if len(address) > 0 && address[0] == '@' {
@@ -284,7 +293,7 @@ func (oc *ocPacketConn) Close() error {
 	return oc.closeErr
 }
 
-// ocConn is once close Conn that wraps a [Conn],
+// ocConn is a once-close Conn that wraps a [Conn],
 // protecting it from multiple Close calls.
 type ocConn struct {
 	Conn
@@ -299,12 +308,12 @@ func (oc *ocConn) Close() error {
 	return oc.closeErr
 }
 
-// getChannel returns a bytes channel.
-// If a channel found in the store with the key addr, getChannel returns it and false.
-// If not found, getChannel creates a new byte channel and register it to the
-// store with the key addr and returns the new channel and true.
+// getChannel returns a packet channel for addr.
+// If a channel is found in the store with the key addr, getChannel returns it and false.
+// If not found, getChannel creates a new channel, registers it in the
+// store with the key addr, and returns the new channel and true.
 func getChannel(store *sync.Map, addr string) (c chan []byte, isNew bool) {
-	const size = 256 // 256*8 = 2048 B/addr.
+	const size = 256 // Up to 256 buffered packets per address.
 	v, ok := store.Load(addr)
 	if !ok {
 		c := make(chan []byte, size)

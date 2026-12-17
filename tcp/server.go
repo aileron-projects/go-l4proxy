@@ -17,27 +17,29 @@ import (
 )
 
 var (
-	// ErrServerClosed is a sentinel error that is returned by the
+	// ErrServerClosed is a sentinel error returned by
 	// [Server.ListenAndServe], [Server.ListenAndServeTLS], [Server.Serve]
-	// and [Server.ServeTLS] when one of the [Server.Close] or [Server.Shutdown]
-	// was called.
+	// and [Server.ServeTLS] after [Server.Close] or [Server.Shutdown]
+	// has been called.
 	ErrServerClosed = errors.New("go-l4proxy/tcp: Server closed")
 	// ErrAbortHandler is a sentinel panic value to abort a handler.
 	// While any panic from ServeTCP aborts the response to the client,
-	// panicking with ErrAbortHandler also suppresses logging the error and stacktraces.
+	// panicking with ErrAbortHandler also suppresses logging of the error and stack trace.
 	ErrAbortHandler = errors.New("go-l4proxy/tcp: abort Handler")
-	// ErrSkipHandler is a sentinel error to skip serving clients' connection.
-	// If ErrSkipHandler is returned from the net.Listener, client connection is
-	// immediately closed and ServeTCP is not called for the connection.
+	// ErrSkipHandler is a sentinel error to skip serving a client connection.
+	// If the Accept method of the [net.Listener] returns ErrSkipHandler along with
+	// a non-nil connection, the connection is immediately closed and ServeTCP
+	// is not called for it.
 	ErrSkipHandler = errors.New("go-l4proxy/tcp: skip Handler")
 )
 
 // A Handler responds to a TCP request.
 //
-// ServeTCP is invoked in a new goroutine for each new incoming connections.
-// ServeTCP does not need to close the connection because the [Server] ensures to.
+// ServeTCP is invoked in a new goroutine for each incoming connection.
+// ServeTCP does not need to close the connection because the [Server]
+// closes it after ServeTCP returns.
 // If ServeTCP panics, the server (the caller of ServeTCP) assumes that
-// the effect of the panic was isolated to the active connections.
+// the effect of the panic was isolated to the active connection.
 // It recovers the panic, logs a stack trace to the server error log,
 // and closes the network connection. Panicking [ErrAbortHandler] suppresses
 // logging the error and stack traces.
@@ -45,9 +47,11 @@ type Handler interface {
 	ServeTCP(ctx context.Context, conn net.Conn)
 }
 
-// HandlerFunc implements [Handler] interface to the function.
+// The HandlerFunc type is an adapter to allow the use of
+// ordinary functions as TCP handlers.
 type HandlerFunc func(ctx context.Context, conn net.Conn)
 
+// ServeTCP calls f(ctx, conn).
 func (f HandlerFunc) ServeTCP(ctx context.Context, conn net.Conn) {
 	f(ctx, conn)
 }
@@ -55,10 +59,10 @@ func (f HandlerFunc) ServeTCP(ctx context.Context, conn net.Conn) {
 // Server is a TCP server.
 type Server struct {
 	// Addr is the address to listen to.
-	// Network prefix "tcp", "tcp4", "tcp6", "unix" and "unixpacket"
-	// can be specified with the form of "<PREFIX>://<ADDRESS>".
-	// For example "tcp4://localhost:8080".
-	// "tcp" is assumed when no network prefix found.
+	// A network prefix "tcp", "tcp4", "tcp6", "unix" or "unixpacket"
+	// can be specified in the form "<PREFIX>://<ADDRESS>".
+	// For example, "tcp4://localhost:8080".
+	// "tcp" is assumed when no network prefix is given.
 	// Addr is used by [Server.ListenAndServe] and [Server.ListenAndServeTLS].
 	Addr string
 
@@ -75,25 +79,26 @@ type Server struct {
 	TLSConfig *tls.Config
 
 	// BaseContext optionally specifies a function that returns
-	// the base context for incoming requests on this server.
+	// the base context for incoming connections on this server.
 	// The provided Listener is the specific Listener that's
-	// about to start accepting requests.
+	// about to start accepting connections.
 	// If BaseContext is nil, the default is context.Background().
 	// If non-nil, it must return a non-nil context.
 	BaseContext func(net.Listener) context.Context
 
-	// PanicHandler optionally handles panic.
-	// Recovered value, which always non-nil, and remote and local addresses
-	// are provided. The sentinel error [ErrAbortHandler] is also given to
-	// the PanicHandler. It bypasses default logging of stacktraces.
+	// PanicHandler optionally handles panics in the Handler.
+	// The recovered value, which is always non-nil, and the remote and
+	// local addresses are provided. If PanicHandler is set, the default
+	// logging of stack traces is skipped. Note that the sentinel error
+	// [ErrAbortHandler] is also passed to the PanicHandler.
 	PanicHandler func(recovered any, remote, local net.Addr)
 
 	shutdown  atomic.Bool
 	listeners internal.CloserStore[*ocListener]
 	conns     internal.CloserStore[*ocConn]
 
-	// serveNotify notifies the inner listener is working
-	// and the Server.Serve is called.
+	// serveNotify notifies that the inner listener is working
+	// and Server.Serve has been called.
 	// serveNotify is used for testing.
 	serveNotify chan struct{}
 }
@@ -101,7 +106,7 @@ type Server struct {
 // ListenAndServe listens on the TCP network address s.Addr and then calls
 // [Server.Serve] with handler to handle incoming connections.
 //
-// ListenAndServeTLS always returns a non-nil error.
+// ListenAndServe always returns a non-nil error.
 // After [Server.Shutdown] or [Server.Close], the returned error is [ErrServerClosed].
 func (s *Server) ListenAndServe() error {
 	if s.shutdown.Load() {
@@ -136,8 +141,8 @@ func (s *Server) ListenAndServeTLS(certFile, keyFile string) error {
 }
 
 // ServeTLS accepts incoming connections on the Listener l, creating a new
-// service goroutine for each. The service goroutines perform TLS setup and then
-// read requests, calling s.Handler to reply to them.
+// service goroutine for each. The service goroutines perform the TLS handshake
+// and then call s.Handler to handle the connections.
 //
 // Filenames containing a certificate and matching private key for the server
 // must be provided if neither the Server's TLSConfig.Certificates nor TLSConfig.GetCertificate
@@ -168,8 +173,8 @@ func (s *Server) ServeTLS(l net.Listener, certFile, keyFile string) error {
 }
 
 // Serve accepts incoming connections on the Listener l, creating a new
-// service goroutine for each. The service goroutines read requests,
-// calling s.Handler to reply to them.
+// service goroutine for each. The service goroutines call s.Handler
+// to handle the connections.
 //
 // Serve always returns a non-nil error.
 // After [Server.Shutdown] or [Server.Close], the returned error is [ErrServerClosed].
@@ -244,7 +249,7 @@ func (s *Server) serve(ctx context.Context, conn net.Conn) {
 	s.Handler.ServeTCP(ctx, occ)
 }
 
-// Close immediately closes all active net.Listeners and any connections.
+// Close immediately closes all active [net.Listener]s and connections.
 // For a graceful shutdown, use [Server.Shutdown].
 //
 // When Close is called, [Server.Serve], [Server.ServeTLS], [Server.ListenAndServe]
@@ -261,11 +266,10 @@ func (s *Server) Close() error {
 
 // Shutdown gracefully shuts down the server without interrupting any active connections.
 // Shutdown works by first closing all open [net.Listener]s,
-// and then waiting for connections to be closed and then shut down.
+// and then waiting for all connections to be closed.
 // If the provided context expires before the shutdown is complete, Shutdown returns
-// the context's error, otherwise it returns all errors returned from closing the
-// Server's underlying Listener(s). Non-nil errors occurred while shutting down
-// are returned after joined with [errors.Join].
+// the context's error. Otherwise, it returns the errors returned from closing the
+// Server's underlying Listener(s), joined with [errors.Join].
 //
 // When Shutdown is called, [Server.Serve], [Server.ServeTLS], [Server.ListenAndServe]
 // and [Server.ListenAndServeTLS] immediately return [ErrServerClosed].
@@ -309,8 +313,9 @@ func newListener(addr string) (ln net.Listener, err error) {
 	}
 }
 
-// ocListener is once close Listener that wraps
+// ocListener is a once-close Listener that wraps
 // a [net.Listener], protecting it from multiple Close calls.
+// It also removes the socket file of a Unix pathname socket on Close.
 type ocListener struct {
 	net.Listener
 	once     sync.Once
@@ -322,7 +327,7 @@ func (oc *ocListener) Close() error {
 		oc.closeErr = oc.Listener.Close()
 		addr := oc.Addr()
 		if _, ok := addr.(*net.UnixAddr); !ok {
-			return // Non unix socket.
+			return // Not a Unix socket.
 		}
 		address := addr.String()
 		if len(address) > 0 && address[0] == '@' {
@@ -333,7 +338,7 @@ func (oc *ocListener) Close() error {
 	return oc.closeErr
 }
 
-// ocConn is once close Conn that wraps a [net.Conn],
+// ocConn is a once-close Conn that wraps a [net.Conn],
 // protecting it from multiple Close calls.
 type ocConn struct {
 	net.Conn
